@@ -16,6 +16,9 @@ var DEFAULT_SETTINGS = {
     hideShortcutLabels: false,
     hideShortcutsHeader: false,
     hideShortcuts: false,
+    // Shortcuts placement: "top" (native, above the file tree) or "bottom"
+    // (below the file tree, Notion-style). Pure CSS via flex order.
+    shortcutsPosition: "top",
     hideVaultTitle: false,
     hideNoteCounts: false,
     hideNavBanner: false,
@@ -67,6 +70,9 @@ var CLASS_MAP = {
 
 var COMMAND_SHORTCUT_QUERY_PREFIX = "nn-bridge:command:";
 var DEFAULT_COMMAND_SHORTCUT_ICON = "lucide-command";
+
+// Body class applied when shortcutsPosition === "bottom".
+var SHORTCUTS_BOTTOM_CLASS = "nn-bridge-shortcuts-bottom";
 
 // ── Main plugin class ──────────────────────────────────────────────────
 class NNBridgePlugin extends obsidian.Plugin {
@@ -165,6 +171,7 @@ class NNBridgePlugin extends obsidian.Plugin {
         for (var key in CLASS_MAP) {
             document.body.classList.remove(CLASS_MAP[key]);
         }
+        document.body.classList.remove(SHORTCUTS_BOTTOM_CLASS);
         this._removePatch();
         // Clean up inline CSS variable overrides
         var containers = document.querySelectorAll(".notebook-navigator");
@@ -208,8 +215,28 @@ class NNBridgePlugin extends obsidian.Plugin {
         for (var key in CLASS_MAP) {
             document.body.classList.toggle(CLASS_MAP[key], !!this.settings[key]);
         }
+        this._applyShortcutsPosition();
         this._applyIndentOverrides();
         this.refreshSidebarEmbed();
+    }
+
+    // ── Shortcuts Section Position ───────────────────────────────────
+
+    /**
+     * Moves the pinned Shortcuts section below the file tree by flipping
+     * flex order inside .nn-navigation-pane. Pure CSS: NN's React tree and
+     * TanStack Virtual keep their DOM nodes, so re-renders never fight the
+     * move and drag-to-reorder inside the shortcuts list keeps working.
+     *
+     * DOM (NN 3.4.1): pane > chrome [header?, vault title?, shortcuts?] +
+     * panel [scroller (tree) + toolbar?]. chrome is display:flex, but with
+     * `display: contents` its children join the pane's flex column and can
+     * be ordered freely. We keep every chrome child above the panel EXCEPT
+     * the shortcuts container, which moves below it.
+     */
+    _applyShortcutsPosition() {
+        var bottom = this.settings.shortcutsPosition === "bottom";
+        document.body.classList.toggle(SHORTCUTS_BOTTOM_CLASS, bottom);
     }
 
     // ── Indentation + Chevron Overrides ─────────────────────────────
@@ -2294,6 +2321,21 @@ class NNBridgeSettingTab extends obsidian.PluginSettingTab {
             desc: "Hide the full pinned shortcuts container (header + items + banner).",
             key: "hideShortcuts",
         });
+
+        new obsidian.Setting(containerEl)
+            .setName("Shortcuts position")
+            .setDesc("Move the pinned Shortcuts section below the file/folder tree (Notion-style) or keep it above (Notebook Navigator default). Applies instantly.")
+            .addDropdown(function (dropdown) {
+                dropdown
+                    .addOption("top", "Top (above file tree)")
+                    .addOption("bottom", "Bottom (below file tree)")
+                    .setValue(plugin.settings.shortcutsPosition || "top")
+                    .onChange(async function (value) {
+                        plugin.settings.shortcutsPosition = value;
+                        await plugin.saveSettings();
+                        plugin.updateStyle();
+                    });
+            });
 
         new obsidian.Setting(containerEl)
             .setName("Add command shortcut")

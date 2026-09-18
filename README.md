@@ -27,6 +27,7 @@ Instant, reversible toggles to declutter the navigation pane:
 - Custom indent distance (px) for nested folders and tags
 - Custom chevron size (px)
 - Custom chevron color
+- Shortcuts position: top (default) or bottom of the navigation pane, below the file tree (Notion-style). Pure CSS flex ordering — no DOM changes, so Notebook Navigator's rendering and drag-to-reorder keep working.
 
 ### Command shortcuts
 

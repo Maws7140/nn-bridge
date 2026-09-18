@@ -248,3 +248,42 @@ body.nn-bridge-sidebar-tabs-style .workspace-split.mod-left-split .workspace-tab
 .notebook-navigator .nn-shortcut-item--missing .nn-shortcut-label {
     text-decoration: line-through;
 }
+
+/* ── Shortcuts section position (bottom) ────────────────────────────────
+   Moves the pinned Shortcuts section below the file tree, Notion-style.
+   .nn-navigation-pane is a flex column; NN renders shortcuts inside a
+   .nn-navigation-pane-chrome wrapper above the tree panel. `display:
+   contents` promotes the chrome children to flex items of the pane, then
+   flex order drops the shortcuts container below the tree. No DOM moves,
+   so NN's React reconciler and TanStack Virtual are untouched.
+   ──────────────────────────────────────────────────────────────────────── */
+.nn-bridge-shortcuts-bottom .nn-navigation-pane-chrome {
+    display: contents;
+}
+
+.nn-bridge-shortcuts-bottom .nn-navigation-pane-panel {
+    order: 1;
+}
+
+.nn-bridge-shortcuts-bottom .nn-shortcut-pinned {
+    order: 2;
+    border-bottom: none;
+    border-top: 1px solid var(--nn-theme-divider-border-color);
+}
+
+/* Flip the shadow overlay so it casts upward onto the tree above */
+.nn-bridge-shortcuts-bottom .nn-shortcut-pinned::after {
+    top: auto;
+    bottom: calc(100% + 1px);
+    background: linear-gradient(to top, var(--nn-theme-pinned-shortcut-shadow-color) 0%, transparent 100%);
+}
+
+/* Keep pane-level bottom toolbars below the moved shortcuts section */
+.nn-bridge-shortcuts-bottom .nn-navigation-pane > .nn-pane-bottom-toolbar {
+    order: 3;
+}
+
+/* Custom sections placed at pane bottom stay below the tree too */
+.nn-bridge-shortcuts-bottom .nn-navigation-pane > .nn-bridge-custom-sections-container {
+    order: 2;
+}
