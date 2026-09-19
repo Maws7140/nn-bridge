@@ -295,6 +295,29 @@ body.nn-bridge-sidebar-tabs-style .workspace-split.mod-left-split .workspace-tab
     padding: 8px var(--nn-scroller-padding) 4px;
 }
 
+/* Font normalization: pin the moved section to NN's own nav typography so
+   labels render identically to file/folder rows regardless of inheritance
+   quirks from the reorder. Uses the same vars NN sets on its containers. */
+.nn-bridge-shortcuts-bottom .nn-shortcut-pinned {
+    font-family: var(--font-interface);
+    font-size: var(--nn-setting-nav-font-size, var(--font-ui-medium));
+    line-height: var(--line-height-normal);
+    -webkit-font-smoothing: var(--font-smoothing-antialiased, antialiased);
+}
+
+.nn-bridge-shortcuts-bottom .nn-shortcut-pinned .nn-navitem-name,
+.nn-bridge-shortcuts-bottom .nn-shortcut-pinned .nn-shortcut-label {
+    font-family: var(--font-interface);
+    font-size: var(--nn-setting-nav-font-size, var(--font-ui-medium));
+    font-weight: var(--nn-theme-navitem-name-font-weight, 400);
+    line-height: var(--line-height-normal);
+}
+
+.nn-bridge-shortcuts-bottom .nn-shortcut-pinned .nn-shortcut-header-item .nn-navitem-name {
+    font-weight: var(--nn-theme-list-heading-font-weight, 600);
+    color: var(--nn-theme-list-heading-color, var(--text-muted));
+}
+
 /* Resize handle: sits at the TOP edge of the moved block so dragging still
    adjusts the section height against the tree above */
 .nn-bridge-shortcuts-bottom .nn-shortcuts-resize-handle {

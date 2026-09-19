@@ -275,24 +275,39 @@ class NNBridgePlugin extends obsidian.Plugin {
         var self = this;
         // Re-apply the position class whenever NN (re)mounts nav panes — cheap
         // idempotent toggle, and the only way a freshly popped-out window or
-        // remounted pane ends up correctly positioned.
+        // remounted pane ends up correctly positioned. Debounced: virtualizer
+        // re-renders fire childList mutations continuously.
         this._shortcutsPositionObserver = new MutationObserver(function (mutations) {
             for (var i = 0; i < mutations.length; i++) {
                 var m = mutations[i];
                 if (m.type === "childList" && (m.addedNodes.length > 0 || m.removedNodes.length > 0)) {
-                    self._applyShortcutsPosition();
+                    self._queueShortcutsPositionRefresh();
                     return;
                 }
-        }
+            }
         });
         this._shortcutsPositionObserver.observe(document.body, { childList: true, subtree: true });
         this._applyShortcutsPosition();
+    }
+
+    _queueShortcutsPositionRefresh() {
+        if (this._shortcutsPositionRefreshTimer) {
+            window.clearTimeout(this._shortcutsPositionRefreshTimer);
+        }
+        this._shortcutsPositionRefreshTimer = window.setTimeout(() => {
+            this._shortcutsPositionRefreshTimer = null;
+            this._applyShortcutsPosition();
+        }, 50);
     }
 
     _teardownShortcutsPositionBridge() {
         if (this._shortcutsPositionObserver) {
             this._shortcutsPositionObserver.disconnect();
             this._shortcutsPositionObserver = null;
+        }
+        if (this._shortcutsPositionRefreshTimer) {
+            window.clearTimeout(this._shortcutsPositionRefreshTimer);
+            this._shortcutsPositionRefreshTimer = null;
         }
         // Always strip the class on unload — re-applying would leave the
         // moved layout behind with no plugin to manage it.
