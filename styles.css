@@ -256,19 +256,30 @@ body.nn-bridge-sidebar-tabs-style .workspace-split.mod-left-split .workspace-tab
    contents` promotes the chrome children to flex items of the pane, then
    flex order drops the shortcuts container below the tree. No DOM moves,
    so NN's React reconciler and TanStack Virtual are untouched.
+   Styling mirrors NN's own tokens: --nn-scroller-padding gutters,
+   --nn-theme-divider-border-color separators, nav bg, and the pinned
+   shadow flipped upward.
    ──────────────────────────────────────────────────────────────────────── */
 .nn-bridge-shortcuts-bottom .nn-navigation-pane-chrome {
     display: contents;
 }
 
+/* chrome children become pane flex items; keep header/vault-title unshrinkable */
+.nn-bridge-shortcuts-bottom .nn-navigation-pane-chrome > * {
+    flex: 0 0 auto;
+}
+
 .nn-bridge-shortcuts-bottom .nn-navigation-pane-panel {
     order: 1;
+    /* Native divider between tree and the section below it */
+    border-bottom: 1px solid var(--nn-theme-divider-border-color);
 }
 
 .nn-bridge-shortcuts-bottom .nn-shortcut-pinned {
     order: 2;
     border-bottom: none;
-    border-top: 1px solid var(--nn-theme-divider-border-color);
+    border-top: none; /* panel provides the divider now */
+    background-color: var(--nn-theme-nav-bg);
 }
 
 /* Flip the shadow overlay so it casts upward onto the tree above */
@@ -276,6 +287,19 @@ body.nn-bridge-sidebar-tabs-style .workspace-split.mod-left-split .workspace-tab
     top: auto;
     bottom: calc(100% + 1px);
     background: linear-gradient(to top, var(--nn-theme-pinned-shortcut-shadow-color) 0%, transparent 100%);
+}
+
+/* Native gutters: top padding breathing room under the divider, keep the
+   native 4px bottom padding so the last row sits like a native section */
+.nn-bridge-shortcuts-bottom .nn-shortcut-pinned-scroll {
+    padding: 8px var(--nn-scroller-padding) 4px;
+}
+
+/* Resize handle: sits at the TOP edge of the moved block so dragging still
+   adjusts the section height against the tree above */
+.nn-bridge-shortcuts-bottom .nn-shortcuts-resize-handle {
+    top: 0;
+    bottom: auto;
 }
 
 /* Keep pane-level bottom toolbars below the moved shortcuts section */

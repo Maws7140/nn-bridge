@@ -95,6 +95,7 @@ class NNBridgePlugin extends obsidian.Plugin {
         this._commandShortcutObserver = null;
 
         this._customSectionsRefreshTimer = null;
+        this._shortcutsPositionObserver = null;
 
         this.app.workspace.onLayoutReady(() => {
             this._rebuildExclusionList();
@@ -103,6 +104,7 @@ class NNBridgePlugin extends obsidian.Plugin {
             this._cleanExistingRecents();
             this._installCommandShortcutBridge();
             this._initializeCommandShortcuts();
+            this._installShortcutsPositionBridge();
             this.refreshSidebarEmbed();
             this._installSidebarTabBridge();
             this.refreshCustomSections();
@@ -111,6 +113,7 @@ class NNBridgePlugin extends obsidian.Plugin {
         this.registerEvent(this.app.workspace.on("layout-change", () => {
             this._applyIndentOverrides();
             this._queueCommandShortcutRefresh();
+            this._applyShortcutsPosition();
             this.refreshSidebarEmbed();
             this.refreshCustomSections();
         }));
@@ -194,6 +197,7 @@ class NNBridgePlugin extends obsidian.Plugin {
         }
         this._removeSidebarEmbeds();
         this._removeCustomSections();
+        this._teardownShortcutsPositionBridge();
         this._teardownCommandShortcutBridge();
         this._uninstallWorkspaceBridge();
         if (this._sidebarBridgeTimer) {
@@ -233,10 +237,81 @@ class NNBridgePlugin extends obsidian.Plugin {
      * `display: contents` its children join the pane's flex column and can
      * be ordered freely. We keep every chrome child above the panel EXCEPT
      * the shortcuts container, which moves below it.
+     *
+     * The class lives on each window's <body>. NN can render in pop-out
+     * windows, so we apply it to every window Obsidian has, and re-apply on
+     * DOM mutations (a class on <body> survives NN re-renders, but a fresh
+     * pop-out window starts without it).
      */
     _applyShortcutsPosition() {
         var bottom = this.settings.shortcutsPosition === "bottom";
-        document.body.classList.toggle(SHORTCUTS_BOTTOM_CLASS, bottom);
+        var bodies = [];
+        try {
+            if (obsidian.Plugin && this.app) {
+                // Apply to all open windows (main + pop-outs)
+                this.app.workspace.iterateAllLeaves(function (leaf) {
+                    if (leaf.container && leaf.container.win && leaf.container.win.document) {
+                        bodies.push(leaf.container.win.document.body);
+                    }
+                });
+            }
+        } catch (_err) {
+            // Fall through to the main document below.
+        }
+        if (document.body && bodies.indexOf(document.body) === -1) {
+            bodies.push(document.body);
+        }
+        var self = this;
+        bodies.forEach(function (body) {
+            if (body) body.classList.toggle(SHORTCUTS_BOTTOM_CLASS, bottom);
+        });
+    }
+
+    _installShortcutsPositionBridge() {
+        if (this._shortcutsPositionObserver || typeof MutationObserver === "undefined" || !document.body) {
+            this._applyShortcutsPosition();
+            return;
+        }
+        var self = this;
+        // Re-apply the position class whenever NN (re)mounts nav panes — cheap
+        // idempotent toggle, and the only way a freshly popped-out window or
+        // remounted pane ends up correctly positioned.
+        this._shortcutsPositionObserver = new MutationObserver(function (mutations) {
+            for (var i = 0; i < mutations.length; i++) {
+                var m = mutations[i];
+                if (m.type === "childList" && (m.addedNodes.length > 0 || m.removedNodes.length > 0)) {
+                    self._applyShortcutsPosition();
+                    return;
+                }
+        }
+        });
+        this._shortcutsPositionObserver.observe(document.body, { childList: true, subtree: true });
+        this._applyShortcutsPosition();
+    }
+
+    _teardownShortcutsPositionBridge() {
+        if (this._shortcutsPositionObserver) {
+            this._shortcutsPositionObserver.disconnect();
+            this._shortcutsPositionObserver = null;
+        }
+        // Always strip the class on unload — re-applying would leave the
+        // moved layout behind with no plugin to manage it.
+        var bodies = [];
+        try {
+            this.app.workspace.iterateAllLeaves(function (leaf) {
+                if (leaf.container && leaf.container.win && leaf.container.win.document) {
+                    bodies.push(leaf.container.win.document.body);
+                }
+            });
+        } catch (_err) {
+            // Fall through to the main document below.
+        }
+        if (document.body && bodies.indexOf(document.body) === -1) {
+            bodies.push(document.body);
+        }
+        bodies.forEach(function (body) {
+            if (body) body.classList.remove(SHORTCUTS_BOTTOM_CLASS);
+        });
     }
 
     // ── Indentation + Chevron Overrides ─────────────────────────────
@@ -1796,11 +1871,15 @@ class NNBridgePlugin extends obsidian.Plugin {
                     var iconDiv = document.createElement("div");
                     iconDiv.className = "workspace-tab-header-inner-icon";
                     el.appendChild(iconDiv);
-                    
-                    el.addEventListener("click", function() {
-                        self.app.commands.executeCommandById(el.dataset.cmdId);
-                    });
                 }
+
+                el.onclick = function(e) {
+                    if (el.dataset.cmdId === "nn-new-note-menu" || el.dataset.cmdId === "menu:new-note" || el.dataset.cmdId === "new-note-menu") {
+                        self._showNewNoteMenu(e, el);
+                    } else {
+                        self.app.commands.executeCommandById(el.dataset.cmdId);
+                    }
+                };
                 
                 if (el.dataset.cmdId !== cmd.cmdId || el.dataset.nnCustomIcon !== cmd.icon) {
                     el.dataset.cmdId = cmd.cmdId;
@@ -1816,6 +1895,76 @@ class NNBridgePlugin extends obsidian.Plugin {
         } else {
             var existing = innerContainer.querySelectorAll(".nn-bridge-sidebar-command");
             existing.forEach(function(el) { el.remove(); });
+        }
+    }
+
+    _showNewNoteMenu(evt, targetEl) {
+        var menu = new obsidian.Menu();
+        var self = this;
+
+        // 1. Core / Quick note creation
+        menu.addItem(function(item) {
+            item.setTitle("New note")
+                .setIcon("file-plus")
+                .onClick(function() {
+                    var executed = self.app.commands.executeCommandById("notebook-navigator:new-note");
+                    if (!executed) {
+                        self.app.commands.executeCommandById("file-explorer:new-file");
+                    }
+                });
+        });
+
+        menu.addItem(function(item) {
+            item.setTitle("New canvas")
+                .setIcon("layout-dashboard")
+                .onClick(function() {
+                    self.app.commands.executeCommandById("canvas:new-file");
+                });
+        });
+
+        menu.addItem(function(item) {
+            item.setTitle("New audio note / recording")
+                .setIcon("mic")
+                .onClick(function() {
+                    var executed = self.app.commands.executeCommandById("audio-recorder-bridge:toggle-recording");
+                    if (!executed) {
+                        self.app.commands.executeCommandById("audio-recorder:start-stop");
+                    }
+                });
+        });
+
+        menu.addItem(function(item) {
+            item.setTitle("New note from template")
+                .setIcon("file-text")
+                .onClick(function() {
+                    var executed = self.app.commands.executeCommandById("notebook-navigator:new-note-from-template");
+                    if (!executed) {
+                        self.app.commands.executeCommandById("templater-obsidian:create-new-note-from-template");
+                    }
+                });
+        });
+
+        // 2. Notebook Navigator Template Commands
+        var nnPlugin = self.app.plugins?.plugins?.["notebook-navigator"];
+        if (nnPlugin && nnPlugin.settings && Array.isArray(nnPlugin.settings.templateCommands) && nnPlugin.settings.templateCommands.length > 0) {
+            menu.addSeparator();
+            nnPlugin.settings.templateCommands.forEach(function(tc) {
+                if (!tc.id || !tc.name) return;
+                menu.addItem(function(item) {
+                    item.setTitle(tc.name)
+                        .setIcon(tc.icon || "file-plus")
+                        .onClick(function() {
+                            self.app.commands.executeCommandById("notebook-navigator:template-command-" + tc.id);
+                        });
+                });
+            });
+        }
+
+        if (evt && evt instanceof MouseEvent) {
+            menu.showAtMouseEvent(evt);
+        } else if (targetEl) {
+            var rect = targetEl.getBoundingClientRect();
+            menu.showAtPosition({ x: rect.left, y: rect.bottom + 4 });
         }
     }
 
